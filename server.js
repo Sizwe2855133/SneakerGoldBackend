@@ -32,7 +32,12 @@ const con=mysql.createConnection({
  password:process.env.MYSQL_PASSWORD,
  host:process.env.DB_HOST,
  database:process.env.MYSQL_DATABASE,
- port:process.env.DB_PORT
+ port:process.env.DB_PORT,
+ ssl: {
+  minVersion: "TLSv1.2",
+  rejectUnauthorized: true,
+},
+
 })
 
 con.connect(err=>{
