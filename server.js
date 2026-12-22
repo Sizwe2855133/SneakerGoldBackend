@@ -30,8 +30,9 @@ app.use(cors({
 const con=mysql.createConnection({
  user:process.env.MYSQL_USER,
  password:process.env.MYSQL_PASSWORD,
- host:"localhost",
- database:process.env.MYSQL_DATABASE
+ host:process.env.DB_HOST,
+ database:process.env.MYSQL_DATABASE,
+ port:process.env.DB_PORT
 })
 
 con.connect(err=>{
