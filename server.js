@@ -22,10 +22,14 @@ const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 app.use(express.urlencoded({extended:true}));
 app.use(express.json());
 app.use(cors({
-    origin:"http://localhost:5173",
-    methods:["PUT","GET","POST"],
-    credentials:true
+  origin: [
+    "https://sneakergold.belinearnetworks.workers.dev",
+    "http://localhost:5173",
+  ],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+  credentials: true,
 }));
+
 
 const con=mysql.createConnection({
  user:process.env.MYSQL_USER,
