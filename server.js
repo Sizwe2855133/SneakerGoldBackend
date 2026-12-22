@@ -31,7 +31,7 @@ const con=mysql.createConnection({
  user:process.env.MYSQL_USER,
  password:process.env.MYSQL_PASSWORD,
  host:"localhost",
- database:"wholelot"
+ database:process.env.MYSQL_DATABASE
 })
 
 con.connect(err=>{
