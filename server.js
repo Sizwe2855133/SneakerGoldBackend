@@ -1,5 +1,5 @@
 require("dotenv").config();
-const { sendMail,verify } =require("./mailer.js");
+const { sendMail, verifyMail } = require("./mailer");
 const express=require("express");
 const app=express();
 const mysql=require("mysql2");
@@ -575,5 +575,6 @@ app.post("/verify-payment",async(req,res)=>{
 
 app.listen(PORT,err=>{
     if(err) throw err;
-    console.log(`server running on port: ${PORT}`)
+    console.log(`server running on port: ${PORT}`);
+    verifyMail();
 })
