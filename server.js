@@ -52,11 +52,7 @@ con.connect(err=>{
 
 cron.schedule("* * * * *", async () => {
   try {
-    const [result] = await con.promise().query(
-      `DELETE FROM users
-       WHERE is_verified = 0
-         AND created_at < NOW() - INTERVAL 15 MINUTE`
-    );
+    const [result] = await con.promise().query(`DELETE FROM users WHERE verified = 0 AND created_at < NOW() - INTERVAL 15 MINUTE`);
 
     if (result.affectedRows) {
       console.log(`Removed ${result.affectedRows} unverified users`);
