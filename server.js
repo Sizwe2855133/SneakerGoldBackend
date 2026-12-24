@@ -6,6 +6,7 @@ const mysql=require("mysql2");
 const cors=require("cors");
 const jwt=require("jsonwebtoken");
 const multer=require("multer");
+const cron=require("node-cron");
 const sharp=require("sharp");
 const axios=require("axios")
 const path=require("path");
@@ -47,6 +48,22 @@ const con=mysql.createConnection({
 con.connect(err=>{
     if(err) throw err;
     console.log("Mysql Working")
+});
+
+cron.schedule("* * * * *", async () => {
+  try {
+    const [result] = await con.promise().query(
+      `DELETE FROM users
+       WHERE is_verified = 0
+         AND created_at < NOW() - INTERVAL 15 MINUTE`
+    );
+
+    if (result.affectedRows) {
+      console.log(`Removed ${result.affectedRows} unverified users`);
+    }
+  } catch (err) {
+    console.error("Cleanup failed:", err);
+  }
 });
 
 
@@ -141,6 +158,12 @@ app.post("/signup",async (req,res)=>{
         const HashedPassword=await bcrypt.hash(password,salt);
         const id=uuid.v4();
 
+        const [check]=await con.promise().query("SELECT * FROM users where email=?",[email]);
+
+        if(check.length>0){
+            return res.status(400).json({status:false,reason:"User with that email account already exists"})
+        }
+
         await con.promise().query("INSERT INTO users(id,firstName,lastName,password,email,verified,created) VALUES(?,?,?,?,?,?,?)",[id,firstName,lastName,HashedPassword,email,false,dayjs().format("YYYY-MM-DD HH:mm:ss")]);
 
         const token=jwt.sign({id,email},JWT_CODE,{expiresIn:"30m"})
@@ -163,7 +186,6 @@ app.post("/signup",async (req,res)=>{
 app.get("/verify",async(req,res)=>{
     try {
         const {token}=req.query;
-        console.log("Token:",token)
         const verified=jwt.verify(token,JWT_CODE);
 
         await con.promise().query("UPDATE users SET verified=? where id=?",[true,verified.id]);
@@ -177,7 +199,6 @@ app.get("/verify",async(req,res)=>{
 
 app.get("/home",async (req,res)=>{
     try{
-        console.log("Request reached")
         const [brands]=await con.promise().query("SELECT * FROM brands");
 
         const [products]=await con.promise().query("SELECT * FROM products LIMIT 20");

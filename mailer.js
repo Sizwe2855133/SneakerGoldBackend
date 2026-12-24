@@ -1,17 +1,19 @@
-const nodemailer = require("nodemailer");
-require("dotenv").config()
+require("dotenv").config();
+
 /*
+  Sends email through Brevo's HTTPS API. Needs Node 18+.
+
   .env
-  SMTP_HOST=smtp.gmail.com
-  SMTP_PORT=465
-  SMTP_USER=you@example.com
-  SMTP_PASS=your-app-password
-  MAIL_FROM="WholeLot <you@example.com>"
+  BREVO_API=your-brevo-api-key
+  MAIL_FROM="WholeLot <your-verified-sender@example.com>"
 */
 
+const API_URL = "https://api.brevo.com/v3";
 
 const BRAND = {
-  name: "SneakerGold",
+  name: "WholeLot",
+  logoStart: "WHOLE",
+  logoAccent: "LOT",
   tagline: "Fashion Unfiltered",
   ink: "#0C0C0C",
   cream: "#F7F4EF",
@@ -19,31 +21,7 @@ const BRAND = {
   muted: "#6B6760",
 };
 
-// created on first send, so it doesn't matter when your server loads .env
-
-let transporter=nodemailer.createTransport({
-    service:'gmail',
-    auth:{
-        pass:'vjww hxwm xwxp qeca',
-        user:'futuredladla33@gmail.com'
-    }
-});
-
-function getTransporter() {
-  // if (!transporter) {
-  //   const port = Number(process.env.SMTP_PORT) || 465;
-  //   transporter = nodemailer.createTransport({
-  //     host: process.env.SMTP_HOST,
-  //     port,
-  //     secure: port === 465, // 465 = TLS from the start, 587 = STARTTLS
-  //     auth: {
-  //       user: process.env.SMTP_USER,
-  //       pass: process.env.SMTP_PASS,
-  //     },
-  //   });
-  // }
-  return transporter;
-}
+/* ---------- HTML helpers ---------- */
 
 const escapeHtml = (value) =>
   String(value).replace(/[&<>"']/g, (c) => (
@@ -56,36 +34,35 @@ class SafeHtml {
   }
 }
 
-/**
- * Prefix a body with html to keep its tags:  html`<a href="${url}">View order</a>`
- * The tags you type are kept. Anything inserted with ${} is escaped.
- */
+// html`<a href="${url}">View order</a>` keeps your tags and escapes anything in ${}
 const html = (strings, ...values) =>
   new SafeHtml(
     strings.reduce((out, part, i) => {
-      if (i === 0) return part;
       const value = values[i - 1];
       return out + (value instanceof SafeHtml ? value.value : escapeHtml(value)) + part;
-    }, "")
+    })
   );
 
-// blank line = new paragraph, single newline = line break
+// Blank line = new paragraph, single newline = line break
 const toParagraphs = (body) =>
   (body instanceof SafeHtml ? body.value : escapeHtml(body))
     .replace(/\r\n/g, "\n")
     .trim()
     .split(/\n\s*\n/)
-    .map((block) => {
+    .map((block) =>
       // lists, tables etc. are already blocks, so leave them as written
-      if (/^<(p|div|ul|ol|table|h[1-6])\b/i.test(block)) return block;
-      return `<p style="margin:0 0 16px;">${block.replace(/\n/g, "<br>")}</p>`;
-    })
+      /^<(p|div|ul|ol|table|h[1-6])\b/i.test(block)
+        ? block
+        : `<p style="margin:0 0 16px;">${block.replace(/\n/g, "<br>")}</p>`
+    )
     .join("");
 
-// plain-text version for mail apps that don't show HTML
+// Plain-text version for mail apps that don't show HTML
 const toText = (body) => {
   if (!(body instanceof SafeHtml)) return String(body);
+
   const entities = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&nbsp;": " " };
+
   return body.value
     .replace(/<a\b[^>]*href=["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi, (_, url, label) => `${label.trim()} (${url})`)
     .replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/gi, "\n")
@@ -94,9 +71,10 @@ const toText = (body) => {
     .trim();
 };
 
-// tables and inline styles, because many mail apps ignore modern CSS
+// Tables and inline styles, because many mail apps ignore modern CSS
 function template(subject, body) {
   const font = "Helvetica,Arial,sans-serif";
+
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -111,7 +89,7 @@ function template(subject, body) {
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#FFFFFF;border-radius:8px;overflow:hidden;">
           <tr>
             <td style="background:${BRAND.ink};padding:24px 32px;border-bottom:4px solid ${BRAND.volt};font-family:${font};font-size:26px;font-weight:bold;letter-spacing:1px;color:${BRAND.cream};">
-              WHOLE<span style="color:${BRAND.volt};">LOT</span>
+              ${BRAND.logoStart}<span style="color:${BRAND.volt};">${BRAND.logoAccent}</span>
             </td>
           </tr>
           <tr>
@@ -133,27 +111,73 @@ function template(subject, body) {
 </html>`;
 }
 
+/* ---------- Brevo ---------- */
+
+// "Name <a@b.com>" or "a@b.com" -> { name, email }
+const toAddress = (value) => {
+  if (typeof value !== "string") return value;
+  const match = value.match(/^\s*"?(.*?)"?\s*<([^>]+)>\s*$/);
+  if (!match) return { email: value.trim() };
+  const [, name, email] = match;
+  return name ? { name, email: email.trim() } : { email: email.trim() };
+};
+
+// Accepts one address, an array, or a comma-separated string
+const toAddressList = (value) =>
+  (Array.isArray(value) ? value : String(value).split(",")).map(toAddress);
+
+async function brevo(path, options = {}) {
+  if (!process.env.BREVO_API) throw new Error("BREVO_API is not set");
+
+  const res = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers: {
+      "api-key": process.env.BREVO_API,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    signal: AbortSignal.timeout(10000),
+  });
+
+  if (!res.ok) throw new Error(`Brevo ${res.status}: ${await res.text()}`);
+  return res.json();
+}
+
 /**
- * sendMail({ to, subject, body, from })
- * from is optional and falls back to MAIL_FROM.
- * Extra nodemailer options (replyTo, cc, bcc, attachments) are passed through.
+ * sendMail({ to, subject, body, from, replyTo, cc, bcc, attachments })
+ * from falls back to MAIL_FROM.
+ * attachments: [{ filename, content }] where content is a Buffer or string.
  */
-async function sendMail({ to, subject, body, from, ...options }) {
+async function sendMail({ to, subject, body, from, replyTo, cc, bcc, attachments }) {
   if (!to || !subject || !body) {
     throw new Error("sendMail needs `to`, `subject` and `body`");
   }
 
-  return getTransporter().sendMail({
-    ...options,
-    from: from || process.env.MAIL_FROM || process.env.SMTP_USER,
-    to,
+  const sender = from || process.env.MAIL_FROM;
+  if (!sender) throw new Error("Set MAIL_FROM or pass `from`");
+
+  const payload = {
+    sender: toAddress(sender),
+    to: toAddressList(to),
     subject,
-    text: toText(body), // plain-text fallback
-    html: template(subject, body),
-  });
+    htmlContent: template(subject, body),
+    textContent: toText(body),
+  };
+
+  if (replyTo) payload.replyTo = toAddress(replyTo);
+  if (cc?.length) payload.cc = toAddressList(cc);
+  if (bcc?.length) payload.bcc = toAddressList(bcc);
+  if (attachments?.length) {
+    payload.attachment = attachments.map(({ filename, content }) => ({
+      name: filename,
+      content: Buffer.from(content).toString("base64"),
+    }));
+  }
+
+  return brevo("/smtp/email", { method: "POST", body: JSON.stringify(payload) });
 }
 
-// optional: call once at startup to check the SMTP login
-const verifyMail = () => getTransporter().verify();
+// Optional: call once at startup to check the API key
+const verifyMail = () => brevo("/account");
 
 module.exports = { sendMail, html, verifyMail };
