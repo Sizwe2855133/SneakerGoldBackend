@@ -196,10 +196,13 @@ const parseList = (value) =>
     value ? [].concat(value).map(parseAddress) : undefined;
 
 function validateMailConfig() {
-    if (!process.env.BREVO_API_KEY || !process.env.MAIL_FROM) {
-        throw new Error("BREVO_API_KEY or MAIL_FROM is missing.");
+    if (!process.env.BREVO_API_KEY ) {
+        throw new Error("BREVO_API_KEY");
     }
-
+    if(!process.env.MAIL_FROM){
+      throw new Error("MAIL_FROM is missing.")
+    }
+    
     parseAddress(process.env.MAIL_FROM);
 }
 
