@@ -12,15 +12,16 @@ require("dotenv").config();
 const MAIL_USER = "futuredladla33@gmail.com";
 
 const transporter = nodemailer.createTransport({
-  service: "gmail",
-  auth: {
-    user: MAIL_USER,
-    pass: process.env.MAIL_PASSOWRD,
-  },
-  // fail quickly instead of leaving the request hanging
-  connectionTimeout: 10000,
-  greetingTimeout: 10000,
-  socketTimeout: 20000,
+    host: "smtp.gmail.com",
+    port: 465,
+    secure: true,
+    auth: {
+        user: MAIL_USER,
+        pass: process.env.MAIL_PASSWORD
+    },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 20000
 });
 
 const BRAND = {
