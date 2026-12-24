@@ -170,7 +170,7 @@ app.post("/signup",async (req,res)=>{
             body:html`Hi ${firstName}
              Please click the link below to verify your account. Please not that is expires in 30 Minutes. Thank you
              
-             <a href="http://localhost:5173/verify?token=${token}">Verify</a>`
+             <a href="https://sneakergold.belinearnetworks.workers.dev/verify?token=${token}">Verify</a>`
         });
     
         return res.json({status:true})

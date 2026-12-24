@@ -1,14 +1,27 @@
+const nodemailer = require("nodemailer");
 require("dotenv").config();
 
 /*
-  Sends email through Brevo's HTTPS API. Needs Node 18+.
+  Sends email through Gmail with Nodemailer.
 
   .env
-  BREVO_API=your-brevo-api-key
-  MAIL_FROM="WholeLot <your-verified-sender@example.com>"
+  MAIL_PASSOWRD=your-gmail-app-password
+  MAIL_FROM="WholeLot <futuredladla33@gmail.com>"   (optional)
 */
 
-const API_URL = "https://api.brevo.com/v3";
+const MAIL_USER = "futuredladla33@gmail.com";
+
+const transporter = nodemailer.createTransport({
+  service: "gmail",
+  auth: {
+    user: MAIL_USER,
+    pass: process.env.MAIL_PASSOWRD,
+  },
+  // fail quickly instead of leaving the request hanging
+  connectionTimeout: 10000,
+  greetingTimeout: 10000,
+  socketTimeout: 20000,
+});
 
 const BRAND = {
   name: "WholeLot",
@@ -111,73 +124,29 @@ function template(subject, body) {
 </html>`;
 }
 
-/* ---------- Brevo ---------- */
-
-// "Name <a@b.com>" or "a@b.com" -> { name, email }
-const toAddress = (value) => {
-  if (typeof value !== "string") return value;
-  const match = value.match(/^\s*"?(.*?)"?\s*<([^>]+)>\s*$/);
-  if (!match) return { email: value.trim() };
-  const [, name, email] = match;
-  return name ? { name, email: email.trim() } : { email: email.trim() };
-};
-
-// Accepts one address, an array, or a comma-separated string
-const toAddressList = (value) =>
-  (Array.isArray(value) ? value : String(value).split(",")).map(toAddress);
-
-async function brevo(path, options = {}) {
-  if (!process.env.BREVO_API) throw new Error("BREVO_API is not set");
-
-  const res = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      "api-key": process.env.BREVO_API,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    signal: AbortSignal.timeout(10000),
-  });
-
-  if (!res.ok) throw new Error(`Brevo ${res.status}: ${await res.text()}`);
-  return res.json();
-}
+/* ---------- Sending ---------- */
 
 /**
- * sendMail({ to, subject, body, from, replyTo, cc, bcc, attachments })
+ * sendMail({ to, subject, body, from })
  * from falls back to MAIL_FROM.
- * attachments: [{ filename, content }] where content is a Buffer or string.
+ * Extra nodemailer options (replyTo, cc, bcc, attachments) are passed through.
  */
-async function sendMail({ to, subject, body, from, replyTo, cc, bcc, attachments }) {
+async function sendMail({ to, subject, body, from, ...options }) {
   if (!to || !subject || !body) {
     throw new Error("sendMail needs `to`, `subject` and `body`");
   }
 
-  const sender = from || process.env.MAIL_FROM;
-  if (!sender) throw new Error("Set MAIL_FROM or pass `from`");
-
-  const payload = {
-    sender: toAddress(sender),
-    to: toAddressList(to),
+  return transporter.sendMail({
+    ...options,
+    from: from || process.env.MAIL_FROM || MAIL_USER,
+    to,
     subject,
-    htmlContent: template(subject, body),
-    textContent: toText(body),
-  };
-
-  if (replyTo) payload.replyTo = toAddress(replyTo);
-  if (cc?.length) payload.cc = toAddressList(cc);
-  if (bcc?.length) payload.bcc = toAddressList(bcc);
-  if (attachments?.length) {
-    payload.attachment = attachments.map(({ filename, content }) => ({
-      name: filename,
-      content: Buffer.from(content).toString("base64"),
-    }));
-  }
-
-  return brevo("/smtp/email", { method: "POST", body: JSON.stringify(payload) });
+    text: toText(body), // plain-text fallback
+    html: template(subject, body),
+  });
 }
 
-// Optional: call once at startup to check the API key
-const verifyMail = () => brevo("/account");
+// Optional: call once at startup to check the SMTP login
+const verifyMail = () => transporter.verify();
 
 module.exports = { sendMail, html, verifyMail };
