@@ -1,5 +1,5 @@
 require("dotenv").config();
-const { sendMail,html } =require("./mailer.js");
+const { sendMail,verify } =require("./mailer.js");
 const express=require("express");
 const app=express();
 const mysql=require("mysql2");
@@ -163,14 +163,16 @@ app.post("/signup",async (req,res)=>{
         await con.promise().query("INSERT INTO users(id,firstName,lastName,password,email,verified,created) VALUES(?,?,?,?,?,?,?)",[id,firstName,lastName,HashedPassword,email,false,dayjs().format("YYYY-MM-DD HH:mm:ss")]);
 
         const token=jwt.sign({id,email},JWT_CODE,{expiresIn:"30m"})
-
+        const link = `https://sneakergold.belinearnetworks.workers.dev/verify?token=${token}`;
+    
         await sendMail({
-            to:email,
-            subject:"Verify your account",
-            body:html`Hi ${firstName}
-             Please click the link below to verify your account. Please not that is expires in 30 Minutes. Thank you
-             
-             <a href="https://sneakergold.belinearnetworks.workers.dev/verify?token=${token}">Verify</a>`
+            to: email,
+            subject: "Verify your account",
+            body: html`
+                <p>Hi ${firstName},</p>
+                <p>Please click the link below to verify your account. Note that it expires in 30 minutes.</p>
+                <p><a href="${link}">Verify my account</a></p>
+                <p>Thank you</p>`,
         });
     
         return res.json({status:true})

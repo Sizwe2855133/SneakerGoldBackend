@@ -6,6 +6,7 @@
  */
 
 async function sendMail({ from, to, cc, bcc, replyTo, subject, html, text }) {
+  console.log("Resend API Key:",process.env.RESEND_API_KEY)
     const response = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
