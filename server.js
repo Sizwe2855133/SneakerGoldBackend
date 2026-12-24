@@ -168,7 +168,7 @@ app.post("/signup",async (req,res)=>{
         await sendMail({
             to: email,
             subject: "Verify your account",
-            body: html`
+            body: `
                 <p>Hi ${firstName},</p>
                 <p>Please click the link below to verify your account. Note that it expires in 30 minutes.</p>
                 <p><a href="${link}">Verify my account</a></p>
