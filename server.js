@@ -1,5 +1,5 @@
 require("dotenv").config();
-const { sendMail, verifyMail } = require("./mailer");
+const { sendMail, verifyMail,html } = require("./mailer");
 const express=require("express");
 const app=express();
 const mysql=require("mysql2");
@@ -168,7 +168,7 @@ app.post("/signup",async (req,res)=>{
         await sendMail({
             to: email,
             subject: "Verify your account",
-            body: `
+            body:html `
                 <p>Hi ${firstName},</p>
                 <p>Please click the link below to verify your account. Note that it expires in 30 minutes.</p>
                 <p><a href="${link}">Verify my account</a></p>
