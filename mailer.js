@@ -164,12 +164,43 @@ function template(subject, body) {
 </html>`;
 }
 
-/* ========== SENDING (Resend, over HTTPS) ========== */
+/* ========== SENDING (Brevo, over HTTPS) ========== */
+
+const EMAIL = "[^\\s<>@,]+@[^\\s<>@,]+\\.[^\\s<>@,]+";
+const PLAIN = new RegExp(`^${EMAIL}$`);
+const NAMED = new RegExp(`^([^<>]*)<(${EMAIL})>$`);
+
+// Turns "a@b.com" or "Name <a@b.com>" into the object Brevo expects.
+function parseAddress(value) {
+    const text = String(value ?? "")
+        .trim()
+        .replace(/^(["'])(.*)\1$/, "$2")
+        .trim();
+
+    if (PLAIN.test(text)) {
+        return { email: text };
+    }
+
+    const match = text.match(NAMED);
+
+    if (!match) {
+        throw new Error(`Invalid email address: ${JSON.stringify(text)}`);
+    }
+
+    const name = match[1].trim().replace(/^"(.*)"$/, "$1");
+
+    return name ? { name, email: match[2] } : { email: match[2] };
+}
+
+const parseList = (value) =>
+    value ? [].concat(value).map(parseAddress) : undefined;
 
 function validateMailConfig() {
-    if (!process.env.RESEND_API_KEY || !process.env.MAIL_FROM) {
-        throw new Error("RESEND_API_KEY or MAIL_FROM is missing.");
+    if (!process.env.BREVO_API_KEY || !process.env.MAIL_FROM) {
+        throw new Error("BREVO_API_KEY or MAIL_FROM is missing.");
     }
+
+    parseAddress(process.env.MAIL_FROM);
 }
 
 // Attachments and custom headers are not forwarded.
@@ -182,22 +213,26 @@ async function sendMail({ to, subject, body, from, replyTo, cc, bcc } = {}) {
 
     validateMailConfig();
 
+    const sender = parseAddress(from || process.env.MAIL_FROM);
+
     try {
-        const response = await fetch("https://api.resend.com/emails", {
+        const response = await fetch("https://api.brevo.com/v3/smtp/email", {
             method: "POST",
             headers: {
-                Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+                "api-key": process.env.BREVO_API_KEY,
                 "Content-Type": "application/json",
+                Accept: "application/json",
             },
             body: JSON.stringify({
-                from: from || process.env.MAIL_FROM,
-                to,
-                cc,
-                bcc,
-                reply_to: replyTo,
+                sender,
+                to: parseList(to),
+                cc: parseList(cc),
+                bcc: parseList(bcc),
+                // Replies go to your Gmail even if Brevo swaps the sender.
+                replyTo: replyTo ? parseAddress(replyTo) : sender,
                 subject: cleanSubject,
-                html: template(cleanSubject, body),
-                text: toText(body),
+                htmlContent: template(cleanSubject, body),
+                textContent: toText(body),
             }),
             signal: AbortSignal.timeout(15000),
         });
@@ -205,24 +240,23 @@ async function sendMail({ to, subject, body, from, replyTo, cc, bcc } = {}) {
         const data = await response.json().catch(() => ({}));
 
         if (!response.ok) {
-            const error = new Error(data.message || "Resend request failed.");
-            error.code = data.name;
+            const error = new Error(data.message || "Brevo request failed.");
+            error.code = data.code;
             error.responseCode = response.status;
             throw error;
         }
 
-        console.log("Email successfully sent:", data.id);
+        console.log("Email successfully sent:", data.messageId);
 
-        return { messageId: data.id };
+        return { messageId: data.messageId };
 
     } catch (error) {
-
         console.error("WholeLot email delivery failed:", error.message);
         throw error;
     }
 }
 
-// Checks the settings only; it does not call Resend.
+// Checks the settings only; it does not call Brevo.
 async function verifyMail() {
     try {
         validateMailConfig();
