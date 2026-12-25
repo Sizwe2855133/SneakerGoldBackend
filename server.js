@@ -514,7 +514,7 @@ app.post("/admin/products",NotAuthenticated,upload.array("images",10),async (req
 
         for(const file of req.files){
 
-            const buffer = await sharp(req.file.buffer).jpeg({ quality: 80 }).toBuffer();
+            const buffer = await sharp(file.buffer).jpeg({ quality: 80 }).toBuffer();
             const imageUrl = await uploadImage(buffer);
             await con.promise().query("INSERT INTO files(id,product_id,file,added) VALUES(?,?,?,?)",[uuid.v4(),id,imageUrl,now]);
         }
