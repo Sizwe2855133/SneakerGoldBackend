@@ -20,7 +20,7 @@ const salt=10;
 const PORT=process.env.port;
 const JWT_CODE=process.env.code;
 const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-
+console.log("Cloudinary key loaded:", Boolean(cloudinary.config().api_key));
 app.use(express.urlencoded({extended:true}));
 app.use(express.json());
 app.use(cors({
