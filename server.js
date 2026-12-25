@@ -10,6 +10,7 @@ const cron=require("node-cron");
 const sharp=require("sharp");
 const axios=require("axios")
 const path=require("path");
+const cloudinary = require("cloudinary").v2;
 const dayjs=require("dayjs");
 const uuid=require("uuid");
 const bcrypt=require("bcrypt");
@@ -111,6 +112,15 @@ async function GetCode() {
         if (rows.length === 0) return code;
     }
 }
+
+const uploadImage = (buffer) =>
+  new Promise((resolve, reject) => {
+    cloudinary.uploader
+      .upload_stream({ folder: "brands" }, (err, result) =>
+        err ? reject(err) : resolve(result.secure_url)
+      )
+      .end(buffer);
+});
 
 const storage=multer.memoryStorage();
 
@@ -241,7 +251,7 @@ app.post("/checkout",UserAuth,async(req,res)=>{
     
         await con.promise().query("update orders set TotalCostBeforeDelivery=? where order_id=?",[TotalCostBeforeDelivery,id]);
 
-        return res.json({status:true,url:`http://localhost:5173/order/${id}`});
+        return res.json({status:true,url:`https://sneakergold.belinearnetworks.workers.dev/order/${id}`});
     } catch (error) {
         if(error) throw error;
     }
@@ -282,7 +292,7 @@ app.post('/complete/order/:order_id',UserAuth,async (req,res)=>{
             first_name:users.firstName,
             last_name:users.lastName,
             amount: users.total*100, 
-            callback_url: "http://localhost:5173/payment-success"
+            callback_url: "https://sneakergold.belinearnetworks.workers.dev/payment-success"
           },
           {
             headers: {
@@ -503,15 +513,10 @@ app.post("/admin/products",NotAuthenticated,upload.array("images",10),async (req
         const now=dayjs().format("YYYY-MM-DD HH:mm:ss");
 
         for(const file of req.files){
-            const filename=`${uuid.v1()}.jpg`;
-            const toFile=path.join(__dirname,"src","assets",filename);
 
-            sharp(file.buffer)
-            .jpeg({quality:70})
-            .resize({width:400})
-            .toFile(toFile)
-            await con.promise().query("INSERT INTO files(id,product_id,file,added) VALUES(?,?,?,?)",[uuid.v4(),id,filename,now]);
-
+            const buffer = await sharp(req.file.buffer).jpeg({ quality: 80 }).toBuffer();
+            const imageUrl = await uploadImage(buffer);
+            await con.promise().query("INSERT INTO files(id,product_id,file,added) VALUES(?,?,?,?)",[uuid.v4(),id,imageUrl,now]);
         }
 
         await con.promise().query("INSERT INTO products(id,name,price,available_sizes,colors,sub,brand,available,sales,added) VALUES(?,?,?,?,?,?,?,?,?,?)",[id,name,price,JSON.stringify(sizes),JSON.stringify(colors),sub,brand,available,0,now]);
@@ -523,25 +528,18 @@ app.post("/admin/products",NotAuthenticated,upload.array("images",10),async (req
 
 app.post("/admin/brands",NotAuthenticated,upload.single("logo"),async(req,res)=>{
     try {
-        const {name,logo,sub}=req.body;
-        console.log("Posting brands endpoint reached")
-
         if(!req.file){
             return res.status(400).json({status:false,reason:"No logo has been uploaded"});
         }else{
             const id=uuid.v4();
             const now=dayjs().format("YYYY-MM-DD HH:mm:ss");
 
-            const filename=`${uuid.v4()}.jpg`;
-            const toFile=path.join(__dirname,"src","assets",filename);
+            const buffer = await sharp(req.file.buffer).jpeg({ quality: 80 }).toBuffer();
+            const imageUrl = await uploadImage(buffer);
 
-            sharp(req.file.buffer)
-            .resize({width:400})
-            .jpeg({quality:70})
-            .toFile(toFile)
 
-            await con.promise().query("INSERT INTO files(id,product_id,file,added) VALUES(?,?,?,?)",[uuid.v4(),id,filename,now]);
-            await con.promise().query("INSERT INTO brands(id,name,logo,sub,created) VALUES(?,?,?,?,?)",[id,req.body.name,filename,req.body.sub,now])
+            await con.promise().query("INSERT INTO files(id,product_id,file,added) VALUES(?,?,?,?)",[uuid.v4(),id,imageUrl,now]);
+            await con.promise().query("INSERT INTO brands(id,name,logo,sub,created) VALUES(?,?,?,?,?)",[id,req.body.name,imageUrl,req.body.sub,now])
             return res.status(200).json({status:true})
         }
     } catch (error) {
